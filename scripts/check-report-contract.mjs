@@ -1,0 +1,32 @@
+import {mkdir,writeFile,readFile} from 'node:fs/promises';
+import {spawnSync} from 'node:child_process';
+import {randomBytes} from 'node:crypto';
+import {resolve} from 'node:path';
+import assert from 'node:assert/strict';
+import {suiteRoot} from '../config/paths.mjs';
+import {buildRecords} from './report-model.mjs';
+import {loadResults} from './load-results.mjs';
+const runId=new Date().toISOString().replace(/\D/g,'').slice(0,14)+'-'+randomBytes(4).toString('hex');
+const dir=resolve(suiteRoot,'test-results/demo1',runId);
+await mkdir(dir,{recursive:true});
+const m={runId,round:1,runtime:'preview',cases:['W01','W02','W03','W04','W05'],artifactDir:dir,resultsPath:resolve(dir,'preview/results.json'),synthetic:true};
+const mp=resolve(dir,'run.json');
+await writeFile(mp,JSON.stringify(m));
+const p=spawnSync(process.execPath,[resolve(suiteRoot,'node_modules/@playwright/test/cli.js'),'test','--config',resolve(suiteRoot,'scripts/fixtures/playwright.config.mjs')],{cwd:suiteRoot,stdio:'inherit',windowsHide:true,env:{...process.env,WOLFARI_DEMO1_MANIFEST:mp,WOLFARI_ROUND:'1'}});
+assert.equal(p.status,1,'Deliberate failures must preserve nonzero exit');
+const harness={exitCode:p.status,error:'Synthetic contract check (NOT product evidence)'};
+await writeFile(resolve(dir,'harness.json'),JSON.stringify(harness));
+const records=buildRecords(await loadResults(m),m,harness);
+assert.deepEqual(records.map(r=>r.rawStatus),['passed','failed','skipped','timedOut','passed']);
+assert.equal(records[0].issues.length,0,records[0].issues.join(';'));
+assert.equal(records[4].issues.length,0,records[4].issues.join(';'));
+assert.equal(records[4].attempts.length,2);
+assert.match(records[4].retryNote,/lần thử lại/);
+assert.match(records[2].errors.join(),/Synthetic device/);
+console.log('Contract verified using real Playwright JSON. Synthetic manifest: '+mp);
+if (process.argv.includes('--excel')) {
+  const report=spawnSync(process.execPath,[resolve(suiteRoot,'scripts/report-run.mjs'),mp],{cwd:suiteRoot,stdio:'inherit',windowsHide:true});
+  assert.equal(report.status,2,'Missing business proof must flag dossier after exporting');
+  const verification=JSON.parse(await readFile(resolve(suiteRoot,'outputs',runId,'verification.json'),'utf8'));
+  assert.equal(verification.readBack,true);
+}

@@ -1,5 +1,5 @@
 // W01 is executed by the dedicated cross-client harness below.
-import { test, expect } from '@playwright/test';
+import { test, expect } from './evidence-fixture.mjs';
 import { readFile, writeFile } from 'node:fs/promises';
 import { randomUUID } from 'node:crypto';
 import { androidDriver } from '../scripts/w01-android.mjs';
@@ -79,7 +79,7 @@ test('REPORT-WEB W01 cross-client invitation and persistence', async ({ browser 
   const memberContext = await browser.newContext({ baseURL: manifest.webUrl });
   const owner = await ownerContext.newPage();
   const member = await memberContext.newPage();
-  const result = { testCase: 'W01', runId: manifest.runId, scope: 'Web + Android ADB + membership API (not direct DB)', status: 'INCOMPLETE' };
+  const result = { testCase: 'W01', runId: manifest.runId, scope: 'Web + Android ADB + membership API (not direct DB)' };
   try {
     android.preflight();
     android.connect(manifest.gatewayUrl);
@@ -110,9 +110,7 @@ test('REPORT-WEB W01 cross-client invitation and persistence', async ({ browser 
     expect(await members(owner, result.tripId)).toEqual(joined);
     await owner.screenshot({ path: test.info().outputPath('web-members-after-reopen.png') });
     result.persistenceObserved = true;
-    result.status = 'PASS';
   } catch (error) {
-    result.status = 'FAILED_OR_BLOCKED';
     throw error;
   } finally {
     try {

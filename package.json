@@ -6,11 +6,13 @@
     "test": "node scripts/run-tests.mjs",
     "test:all": "node scripts/run-tests.mjs --cases=all",
     "test:w01": "node scripts/run-tests.mjs --cases=W01",
-    "test:w02": "node scripts/demo1-e2e.mjs --runtime=dev \"--grep=^REPORT-WEB W02\"",
-    "test:w03": "node scripts/demo1-e2e.mjs --runtime=preview \"--grep=^REPORT-WEB W03\"",
-    "test:w04": "node scripts/demo1-e2e.mjs --runtime=preview \"--grep=^REPORT-WEB W04$\"",
-    "test:w05": "node scripts/demo1-e2e.mjs --runtime=preview \"--grep=REPORT-WEB W05\"",
-    "test:w01:android": "node scripts/demo1-e2e.mjs --runtime=preview \"--grep=^REPORT-WEB W01\"",
+    "test:w02": "node scripts/run-tests.mjs --cases=W02 --runtime=dev",
+    "test:w03": "node scripts/run-tests.mjs --cases=W03",
+    "test:w04": "node scripts/run-tests.mjs --cases=W04",
+    "test:w05": "node scripts/run-tests.mjs --cases=W05",
+    "test:w01:android": "node scripts/run-tests.mjs --cases=W01",
+    "test:unit": "node --test scripts/*.test.mjs",
+    "report": "node scripts/report-run.mjs",
     "test:list": "node scripts/list-tests.mjs"
   },
   "devDependencies": {

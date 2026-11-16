@@ -17,7 +17,8 @@ import { verifyOwnedVolumes } from './demo1-ownership.mjs';
 
 
 const runId =
-  new Date().toISOString().replace(/\D/g, '').slice(0, 14) + '-' + randomBytes(4).toString('hex');
+  process.env.WOLFARI_RUN_ID ?? new Date().toISOString().replace(/\D/g, '').slice(0, 14) + '-' + randomBytes(4).toString('hex');
+if (!/^\d{14}-[0-9a-f]{8}$/.test(runId)) throw Error('INVALID_RUN_ID');
 const project = 'wolfari-web-demo1-' + runId;
 const directory = resolve(suiteRoot, '.local/demo1', runId);
 const artifactDir = resolve(suiteRoot, 'test-results/demo1', runId);
@@ -260,6 +261,7 @@ async function main() {
     appValues[app.name] = await readEnv(resolve(directory, 'apps', app.name, '.env'));
   manifest = {
     runId,
+    round: Number(process.env.WOLFARI_ROUND ?? 1),
     project,
     directory,
     webUrl,

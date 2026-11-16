@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test';
+import { test, expect } from './evidence-fixture.mjs';
 import { readFile, writeFile } from 'node:fs/promises';
 import { randomUUID, createHash } from 'node:crypto';
 const manifest = JSON.parse(await readFile(process.env.WOLFARI_DEMO1_MANIFEST, 'utf8'));
@@ -519,14 +519,6 @@ test.describe.serial('W05 recovery rounds', () => {
               startedAt,
               completedAt: new Date().toISOString(),
               tripId: s.tripId,
-              status: 'Passed',
-              actual: {
-                E1: 'Unknown outcome with recovery action',
-                E2: 'C CONFIRMED; 200000; one IN',
-                E3: 'C/D CONFIRMED; OPEN; 500000',
-                E4: 'Two distinct IN: 200000 and 300000',
-                E5: 'Same browser request replay HTTP 200; ledger IDs and balance unchanged',
-              },
               variant:
                 round === 2
                   ? 'New Holder browser context after complete case'
