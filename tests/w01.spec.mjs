@@ -3,6 +3,7 @@ import { test, expect } from './evidence-fixture.mjs';
 import { readFile, writeFile } from 'node:fs/promises';
 import { randomUUID } from 'node:crypto';
 import { androidDriver } from '../scripts/w01-android.mjs';
+import { membersResponse } from '../scripts/w01-members.mjs';
 
 const manifest = JSON.parse(await readFile(process.env.WOLFARI_DEMO1_MANIFEST, 'utf8'));
 async function mail(email, subject) {
@@ -30,6 +31,9 @@ async function register(page, name) {
   await page.getByRole('button', { name: 'Tạo tài khoản', exact: true }).click();
   await page.goto(await mail(account.email, 'Xác minh'));
   await page.getByRole('button', { name: 'Xác minh email', exact: true }).click();
+  await expect(page).toHaveURL(/\/login(?:\?.*)?$/);
+  // Login defaults to home; request the profile destination explicitly.
+  await page.goto('/login?returnTo=%2Fprofile');
   await page.getByLabel('Email', { exact: true }).fill(account.email);
   await page.getByLabel('Mật khẩu', { exact: true }).fill(account.password);
   await page.getByRole('button', { name: 'Đăng nhập', exact: true }).click();
@@ -66,9 +70,9 @@ function publicAccount(account) {
 }
 const tripTitle = 'W01-' + randomUUID();
 async function members(page, tripId) {
-  const response = await page.request.get(`${manifest.webUrl}/api/v1/trips/${tripId}/members?limit=100`);
-  expect(response.status()).toBe(200);
-  const data = (await response.json()).data;
+  const response = await membersResponse(page, manifest.webUrl, tripId);
+  expect(response.status, 'Owner members API must return HTTP 200').toBe(200);
+  const data = response.data.data;
   expect(data.next_cursor).toBeNull();
   return data.items.filter(m => m.left_at === null).sort((a,b) => a.id.localeCompare(b.id));
 }
@@ -94,7 +98,17 @@ test('REPORT-WEB W01 cross-client invitation and persistence', async ({ browser 
     await android.preview(invitationLink, tripTitle);
     expect(await members(owner, result.tripId)).toHaveLength(1);
     result.pendingObserved = true;
-    await android.accept(tripTitle);
+    await android.accept(tripTitle, async () => {
+      await expect.poll(async () => {
+        const current = await members(owner, result.tripId);
+        return current.filter(m => m.display_name === account.name && m.role === 'MEMBER').length;
+      }, {
+        message: 'ANDROID_ACCEPT_NOT_COMMITTED: invited member must appear in real membership API after Android press',
+        timeout: 30000,
+        intervals: [1000, 2000, 3000],
+      }).toBe(1);
+      result.acceptanceCommitted = true;
+    });
     const joined = await members(owner, result.tripId);
     expect(joined).toHaveLength(2);
     const membership = joined.filter(m => m.display_name === account.name);

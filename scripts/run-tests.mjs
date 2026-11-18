@@ -4,6 +4,7 @@ import { suiteRoot } from '../config/paths.mjs';
 import { selectCases } from './select-cases.mjs';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { randomBytes } from 'node:crypto';
+import { printTerminalSummary } from './terminal-summary.mjs';
 
 const args = process.argv.slice(2);
 if (args.some(a => !/^(--cases=|--runtime=|--round=|--retries=)/.test(a) && a !== '--list'))
@@ -40,6 +41,7 @@ for (const round of selectedRound === 'all' ? [1,2,3] : [Number(selectedRound)])
   await writeFile(resolve(runDir,'harness.json'),JSON.stringify(harness,null,2),{flag:'wx'});
   // Reporting runs even if setup or assertions failed. Never mask the runner exit code.
   const report = spawnSync(process.execPath,[resolve(suiteRoot,'scripts/report-run.mjs'),manifestPath],{cwd:suiteRoot,stdio:'inherit',windowsHide:true});
+  await printTerminalSummary({ ...manifest, harnessCode:p.status, reportCode:report.status });
   failed ||= p.status !== 0 || report.status !== 0;
 }
 process.exitCode = failed ? 1 : 0;

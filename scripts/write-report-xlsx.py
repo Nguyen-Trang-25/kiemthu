@@ -16,6 +16,15 @@ NS={'s':'http://schemas.openxmlformats.org/spreadsheetml/2006/main'}
 RID='{http://schemas.openxmlformats.org/officeDocument/2006/relationships}id'
 SHEETS={'W01':'Loi_Moi_Trip','W02':'Lich_Trinh','W03':'Quy_Nhom','W04':'Quy_Nhom','W05':'Quy_Nhom'}
 
+ANSI_ESCAPE=re.compile(r'\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)|(?:\x1b\[|\x9b)[0-?]*[ -/]*[@-~]|\x1b[@-_]')
+
+def normalize_text(text):
+    """Plain terminal text representable in XML 1.0, for writing AND read-back."""
+    text=ANSI_ESCAPE.sub('',text).replace('\r\n','\n').replace('\r','\n')
+    return ''.join(ch if (ch in '\n\t' or 0x20<=ord(ch)<=0xD7FF
+                         or 0xE000<=ord(ch)<=0xFFFD or 0x10000<=ord(ch)<=0x10FFFF)
+                   else ' ' for ch in text)
+
 def sheet_paths(z):
     rels={r.attrib['Id']:r.attrib['Target'] for r in ET.fromstring(z.read('xl/_rels/workbook.xml.rels'))}
     return {s.attrib['name']:(rels[s.attrib[RID]].lstrip('/') if rels[s.attrib[RID]].startswith('/') else 'xl/'+rels[s.attrib[RID]]) for s in ET.fromstring(z.read('xl/workbook.xml')).find('s:sheets',NS)}
@@ -36,19 +45,22 @@ def value(cell,strings):
     if kind in ('str','e'): return v.text
     return float(v.text)
 
+def cell_pattern(address):
+    # A self-closing opening tag must NEVER take the paired-tag branch.
+    # Otherwise G12/> consumes its neighbours through the next </c>.
+    return rf'<(?:\w+:)?c\b[^>]*\br="{re.escape(address)}"[^>]*?(?:/>|(?<!/)>.*?</(?:\w+:)?c>)'
+
 def replace_cell(raw,address,desired):
-    pattern=rf'<(?:\w+:)?c\b[^>]*\br="{address}"[^>]*(?:/>|>.*?</(?:\w+:)?c>)'
+    pattern=cell_pattern(address)
     found=re.findall(pattern,raw,re.DOTALL)
     if len(found)!=1: raise ValueError('Missing/ambiguous target cell: '+address)
     opening=re.match(r'<(?:\w+:)?c\b[^>]*',found[0]).group(0).rstrip('/')
     prefix=re.match(r'<(\w+:)?c\b',found[0]).group(1) or ''
     opening=re.sub(r'\s+t="[^"]*"','',opening)
     if isinstance(desired,str):
-        # XML 1.0 cannot represent raw terminal control codes.
-        desired=''.join(ch if ord(ch)>=32 or ch in '\n\r\t' else ' ' for ch in desired)
-        xml_text=''.join(ch if ord(ch)<128 else f'&#x{ord(ch):X};' for ch in desired)
-        xml_text=xml_text.replace('&','&amp;').replace('&amp;#x','&#x')
-        xml_text=xml_text.replace('<','&lt;').replace('>','&gt;')
+        desired=normalize_text(desired)
+        # Escape literal text before encoding Unicode, including literal "&#x...;".
+        xml_text=escape(desired).encode('ascii','xmlcharrefreplace').decode('ascii')
         replacement=opening+' t="inlineStr"><'+prefix+'is><'+prefix+'t xml:space="preserve">'+xml_text+'</'+prefix+'t></'+prefix+'is></'+prefix+'c>'
     elif desired is None: replacement=opening+'/>'
     else: replacement=opening+'><'+prefix+'v>'+str(desired)+'</'+prefix+'v></'+prefix+'c>'
@@ -79,7 +91,7 @@ def main(source,plan,target):
                 key=(name,address)
                 if key in changes: raise ValueError('Duplicate update')
                 if address not in existing or existing[address].find('s:f',NS) is not None: raise ValueError('Missing/formula target')
-                changes[key]=v
+                changes[key]=normalize_text(v) if isinstance(v,str) else v
         replacements={}
         for (name,address),v in changes.items():
             path=paths[name]
@@ -110,7 +122,7 @@ def main(source,plan,target):
                 a,b=original_bytes[path].decode('utf-8'),verified.read(path).decode('utf-8')
                 for (sheet,address) in changes:
                     if sheet==name:
-                        pattern=rf'<(?:\w+:)?c\b[^>]*\br="{address}"[^>]*(?:/>|>.*?</(?:\w+:)?c>)'
+                        pattern=cell_pattern(address)
                         a=re.sub(pattern,'<selected/>',a,flags=re.DOTALL)
                         b=re.sub(pattern,'<selected/>',b,flags=re.DOTALL)
                 assert a==b,name
